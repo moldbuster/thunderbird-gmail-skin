@@ -426,15 +426,16 @@ function cleanPreviewBody(text) {
   let body=String(text || '')
     .replace(/[\u200B-\u200D\uFEFF\u034F\u00AD\u2060]/g,'')
     .replace(/\r\n?/g,'\n');
-  if(/<!--|<!DOCTYPE|<\/?(?:html|head|body|meta|link|style|script|title|p|div|table|tr|td|th|strong|em|ul|ol|li|br|hr|span|a)\b/i.test(body)){
+  if(/<(?:!--|!|\/?[a-z][a-z0-9:_-]{1,}(?:[\s/>]|$)|\/?[a-z]\s+[^>]*(?:>|$))/i.test(body)){
     body=body
       .replace(/<!--[\s\S]*?-->/g,' ')
       .replace(/<!DOCTYPE[^>]*>/gi,' ')
       .replace(/<(head|style|script|title)\b[^>]*>[\s\S]*?<\/\1>/gi,' ')
       // Also strip unclosed <style>/<script>/<head> blocks truncated at 240 chars.
       .replace(/<(style|script|head)\b[^>]*>[\s\S]*$/gi,' ')
-      .replace(/<\/?(?:meta|link|base|html|head|body|style|script)\b[^>]*>/gi,' ')
-      .replace(/<\/?[a-z][a-z0-9:_-]*(?:\s+[^>]*)?>/gi,' ');
+      .replace(/<\/?[a-z!/?][^>]*>/gi,' ')
+      // Strip a truncated trailing tag at the end of a 240-char preview (e.g. '<div class="x').
+      .replace(/<\/?[a-z!/?][^>]*$/i,' ');
   }
   body=decodePreviewEntities(body)
     // Strip Markdown-style links: drop boilerplate links, keep meaningful labels.

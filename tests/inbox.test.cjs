@@ -1366,4 +1366,5 @@ test('smartCrop cleans invisible preheader padding, quoted replies, signatures, 
   assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'<!DOCTYPE html><html><head><style>a, a:focus, a:active, img, img:'},{smartCrop:true}),'');
   assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'[ View in browser ](https://t.example.com) ✉️ support@example.com | [Un'},{smartCrop:true}),'');
   assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'TikTok Logo Dear customer, here is your code'},{smartCrop:true}),'Dear customer, here is your code');
+  assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'<custom-card><section><font color="red">Sale</font></section><div class="trunc'},{smartCrop:true}),'Sale');
 });
