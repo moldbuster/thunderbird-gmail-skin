@@ -431,18 +431,25 @@ function cleanPreviewBody(text) {
       .replace(/<!--[\s\S]*?-->/g,' ')
       .replace(/<!DOCTYPE[^>]*>/gi,' ')
       .replace(/<(head|style|script|title)\b[^>]*>[\s\S]*?<\/\1>/gi,' ')
+      // Also strip unclosed <style>/<script>/<head> blocks truncated at 240 chars.
+      .replace(/<(style|script|head)\b[^>]*>[\s\S]*$/gi,' ')
       .replace(/<\/?(?:meta|link|base|html|head|body|style|script)\b[^>]*>/gi,' ')
       .replace(/<\/?[a-z][a-z0-9:_-]*(?:\s+[^>]*)?>/gi,' ');
   }
   body=decodePreviewEntities(body)
     // Strip Markdown-style links: drop boilerplate links, keep meaningful labels.
     .replace(/\[\s*([^\]]+?)\s*\]\(\s*https?:\/\/[^)\s]+\s*\)/gi,(_,label)=>/^(?:view\s+(?:this\s+)?(?:email|message\s+)?in\s+(?:your\s+)?browser|view\s+online|unsubscribe|privacy\s+policy|terms(?:\s+of\s+(?:use|service))?|manage\s+preferences)$/i.test(label)?' ':label)
+    // Strip truncated trailing Markdown link fragments (e.g. "[Un" or "[View in browser](https://...")
+    .replace(/\[\s*[^\]]*?(?:\]\([^)]*)?$/,' ')
     // Strip raw URLs (tracking links, angle-bracketed links, etc.).
     .replace(/<?https?:\/\/[^\s>]+>?/gi,' ')
-    // Strip common email-client / HTML-only boilerplate phrases.
+    // Strip common email-client / HTML-only / header-nav boilerplate phrases.
     .replace(/this\s+(?:email|message)\s+was\s+sent\s+to\s+you\s+as\s+html-only\.?\s*(?:to\s+view\s+it,?\s*please\s+visit:?)?/gi,' ')
     .replace(/if\s+you\s+(?:are\s+having\s+trouble|cannot|can't)\s+view(?:ing)?\s+this\s+(?:email|message)[^.\n]*\.?/gi,' ')
-    .replace(/\bview\s+(?:this\s+)?(?:email|message\s+)?in\s+(?:your\s+)?browser\.?/gi,' ');
+    .replace(/\bview\s+(?:this\s+)?(?:email|message\s+)?in\s+(?:your\s+)?browser\.?/gi,' ')
+    // Strip leading nav bar email+pipe clutter (e.g. "✉️ support@domain.com | ") and leading "<Brand> Logo ".
+    .replace(/^(?:[\u2709\uFE0F\s|]*[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}[\s|]*)+/i,' ')
+    .replace(/^[A-Za-z0-9._-]+\s+Logo\s+/,'');
   const cleaned=body.split('\n').filter(line=>!/^\s*>/.test(line));
   const kept=[];
   for(const line of cleaned){
@@ -500,7 +507,8 @@ function localMessagePreview(header,settings) {
     let stream;
     try {
       stream = folder.getMsgInputStream(header);
-      const text = folder.getMsgTextFromStream(stream, header.charset || '', bytes, settings?.enabled?16384:240, true, true, {});
+      const streamLimit=settings?.enabled?16384:settings?.smartCrop?8192:240;
+      const text = folder.getMsgTextFromStream(stream, header.charset || '', bytes, streamLimit, true, true, {});
       const preview = cachedMessagePreview({getStringProperty:()=>text,mime2DecodedSubject:header.mime2DecodedSubject,subject:header.subject},settings);
       if (preview) return preview;
     } catch (_) { return ''; }

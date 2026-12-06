@@ -1363,4 +1363,7 @@ test('smartCrop cleans invisible preheader padding, quoted replies, signatures, 
   assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'<!-- FALL ACCENTS --> <!DOCTYPE html> <html> <head> <meta charset="UTF-8"> <title>Ad</title> </head> <body>Save 50% today</body></html>'},{smartCrop:true}),'Save 50% today');
   assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'[ View in browser ](https://t.media.example.com/mk/123) [Privacy Policy](https://example.com/p) Flash sale starts now'},{smartCrop:true}),'Flash sale starts now');
   assert.equal(scope.cachedMessagePreview({mime2DecodedSubject:'Final day for Black Friday deals',getStringProperty:()=>'Final day for Black Friday deals - 11:59 p.m. EST This email was sent to you as HTML-only. To view it, please visit: https://uwi.soundestlink.com/ce/v/123'},{smartCrop:true}),'11:59 p.m. EST');
+  assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'<!DOCTYPE html><html><head><style>a, a:focus, a:active, img, img:'},{smartCrop:true}),'');
+  assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'[ View in browser ](https://t.example.com) ✉️ support@example.com | [Un'},{smartCrop:true}),'');
+  assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'TikTok Logo Dear customer, here is your code'},{smartCrop:true}),'Dear customer, here is your code');
 });
