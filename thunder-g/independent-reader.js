@@ -1,7 +1,35 @@
+var relativeHeaderDatesEnabled=true;
+function conversationRelativeAge(date,now=new Date(),locale) {
+  const diffMs=now.getTime()-date.getTime();
+  if(!Number.isFinite(diffMs) || diffMs<0)return '';
+  const diffMinutes=Math.floor(diffMs/60000);
+  if(diffMinutes<60){
+    const value=-diffMinutes;
+    try{return new Intl.RelativeTimeFormat(locale,{numeric:'always'}).format(value,'minute');}
+    catch(_){return diffMinutes===1?'1 minute ago':`${diffMinutes} minutes ago`;}
+  }
+  const diffHours=Math.floor(diffMinutes/60);
+  if(diffHours<24){
+    const value=-diffHours;
+    try{return new Intl.RelativeTimeFormat(locale,{numeric:'always'}).format(value,'hour');}
+    catch(_){return diffHours===1?'1 hour ago':`${diffHours} hours ago`;}
+  }
+  const nowDay=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const dateDay=new Date(date.getFullYear(),date.getMonth(),date.getDate());
+  const diffDays=Math.round((nowDay.getTime()-dateDay.getTime())/86400000);
+  if(diffDays>=1 && diffDays<=14){
+    try{return new Intl.RelativeTimeFormat(locale,{numeric:'always'}).format(-diffDays,'day');}
+    catch(_){return diffDays===1?'1 day ago':`${diffDays} days ago`;}
+  }
+  return '';
+}
 function conversationDateText(date,locale,now=new Date()) {
   const options={weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'};
   if(date.getFullYear()!==now.getFullYear())options.year='numeric';
-  return date.toLocaleString(locale,options);
+  const base=date.toLocaleString(locale,options);
+  if(!relativeHeaderDatesEnabled)return base;
+  const age=conversationRelativeAge(date,now,locale);
+  return age?`${base} (${age})`:base;
 }
 
 function independentAddressList(value,parser){
@@ -16,8 +44,12 @@ function independentUniqueAddresses(value,parser){
     if(!key || seen.has(key))return false;seen.add(key);return true;
   });
 }
-function independentRecipientSummary(value,parser){
-  return independentUniqueAddresses(value,parser).map(item=>item.name || item.email).join(', ');
+function independentRecipientSummary(value,parser,{isMe=()=>false,meLabel='me'}={}){
+  return independentUniqueAddresses(value,parser).map(item=>{
+    const email=String(item.email || '').trim().toLowerCase();
+    if(email && isMe(email))return meLabel;
+    return item.name || item.email;
+  }).join(', ');
 }
 
 // Small, weakly held summaries only; never retain complete MIME trees or bodies.
@@ -843,10 +875,11 @@ function installIndependentReader(win) {
     .recipient-details { position:relative; grid-column:1; grid-row:2; margin-inline-start:var(--message-inset); justify-self:start;
       max-inline-size:calc(100% - var(--message-inset)); font-size:.85em; color:var(--layout-color-1,#5f6368); z-index:5; }
     .recipient-details[open] { z-index:20; }
-    .recipient-summary { display:flex; align-items:center; gap:.4em; max-inline-size:min(36em,100%);
-      cursor:pointer; list-style:none; user-select:none; }
+    .recipient-summary { display:inline-flex; align-items:center; gap:.35em; max-inline-size:min(36em,100%);
+      padding:1px 4px; margin-inline-start:-4px; border-radius:4px; cursor:pointer; list-style:none; user-select:none; }
+    .recipient-summary:hover { background:light-dark(#2021240d,#ffffff14); }
     .recipient-summary::-webkit-details-marker { display:none; }
-    .recipient-summary::after { content:''; flex:none; border-inline:.3em solid transparent; border-block-start:.35em solid currentColor; }
+    .recipient-summary::after { content:''; flex:none; inline-size:0; block-size:0; border-inline:.28em solid transparent; border-block-start:.32em solid currentColor; opacity:.75; }
     .recipient-summary > span { user-select:text; cursor:text; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
     .recipient-summary:focus-visible { outline:2px solid var(--focus-outline-color,#1a73e8); outline-offset:2px; }
     .recipient-popup { position:absolute; inset-inline-start:0; inset-block-start:100%; margin:4px 0 0;
@@ -890,7 +923,8 @@ function installIndependentReader(win) {
     .avatar img { inline-size:100%; block-size:100%; border-radius:inherit; object-fit:cover; }
     .name,.address,.via { user-select:text; cursor:text; }
     .via { font-weight:400; margin-inline-start:.35em; }
-    .name { display:block; font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+    .name { display:inline-flex; align-items:center; gap:4px; font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+    .gm-verified-badge { display:inline-flex; align-items:center; justify-content:center; flex:none; inline-size:15px; block-size:15px; color:#1a73e8; }
     .address { display:block; font-size:.85em; opacity:.75; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
     time { font-size:.85em; white-space:nowrap; opacity:.8; padding-block-start:2px; }
     .tags { display:flex; flex-wrap:wrap; gap:.35em; margin:4px 0 4px var(--message-inset); }
@@ -1372,7 +1406,8 @@ function installIndependentReader(win) {
     const updatePreview=()=>{preview.textContent=previews.get(header,isCurrent,()=>{})};
     preview.textContent=previews.get(header,isCurrent,updatePreview);
     const sender=text('span','sender',''),senderAddress=text('span','address',address),via=text('span','via','');
-    via.hidden=true;senderAddress.append(via);sender.append(text('span','name',name),senderAddress,preview);
+    const senderNameNode=text('span','name',name);
+    via.hidden=true;senderAddress.append(via);sender.append(senderNameNode,senderAddress,preview);
     const avatar=text('span','avatar',initials),photo=independentAvatar(address);
     if(photo) {
       const image=doc.createElement('img');image.alt='';image.setAttribute('src',photo);
@@ -1385,14 +1420,30 @@ function installIndependentReader(win) {
     const meta=doc.createElement('div');meta.className='message-meta';
     const dkim=text('span','dkim-status','');dkim.setAttribute('role','status');
     let bimiTicket=0;
+    function setVerifiedBadge(domain){
+      senderNameNode.querySelector('.gm-verified-badge')?.remove();
+      if(!domain)return;
+      const badge=doc.createElement('span');badge.className='gm-verified-badge';
+      badge.setAttribute('role','img');
+      const tip=gmText("The sender of this email has verified that they own $1 and the logo in the profile image.",domain);
+      badge.title=tip;badge.setAttribute('aria-label',tip);
+      const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','15');svg.setAttribute('height','15');svg.setAttribute('aria-hidden','true');
+      const path=doc.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('fill','currentColor');
+      path.setAttribute('d','M23 12l-2.44-2.79.34-3.69-3.61-.82-1.89-3.2L12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 12l2.44 2.79-.34 3.7 3.61.82L8.6 22.5l3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69L23 12zm-12.91 4.72l-3.8-3.81 1.48-1.48 2.32 2.33 5.85-5.87 1.48 1.48-7.33 7.35z');
+      svg.append(path);badge.append(svg);senderNameNode.append(badge);
+    }
     async function refreshBimi(){
       const attempt=++bimiTicket;
+      setVerifiedBadge(null);
       if(!photo)avatar.replaceChildren(doc.createTextNode(initials));
       if(photo || typeof independentBimiEnabled==='undefined' || !independentBimiEnabled || !liveDkim)return;
       let domain;try{domain=independentBimiDomain(address,liveDkim,host=>Services.eTLD.getBaseDomainFromHost(host));}catch(_){return;}
       if(!domain)return;
       try {const result=await verifyIndependentDkim(domain);
         if(!isCurrent() || attempt!==bimiTicket || !independentBimiEnabled || !result?.logo?.startsWith('data:image/svg+xml;base64,'))return;
+        setVerifiedBadge(domain);
         const image=doc.createElement('img');image.alt='';gmBindValue(image, "title", () => gmText("DNS-published BIMI logo"));image.setAttribute('src',result.logo);
         image.addEventListener('error',()=>{if(attempt===bimiTicket)avatar.replaceChildren(doc.createTextNode(initials));},{once:true});avatar.replaceChildren(image);
       }catch(_){}
@@ -1410,8 +1461,9 @@ function installIndependentReader(win) {
     function headerField(key,fallback=''){return browser?.contentWindow?.currentHeaderData?.[key]?.headerValue || fallback || '';}
     function renderRecipientDetails(){
       const to=headerField('to',header.mime2DecodedRecipients || header.recipients),cc=headerField('cc',header.ccList),bcc=headerField('bcc',header.bccList);
-      const recipients=independentRecipientSummary([to,cc,bcc].filter(Boolean).join(', '),MailServices.headerParser);
-      recipientLabel.textContent=gmText('To $1',recipients || gmText('undisclosed recipients'));
+      const myEmails=new Set(Array.from(MailServices.accounts?.allIdentities || [],id=>id.email?.toLowerCase()).filter(Boolean));
+      const recipients=independentRecipientSummary([to,cc,bcc].filter(Boolean).join(', '),MailServices.headerParser,{isMe:email=>myEmails.has(email),meLabel:gmText('me')});
+      recipientLabel.textContent=gmText('to $1',recipients || gmText('undisclosed recipients'));
       if(!recipientDetails.open)return;
       recipientPopup.replaceChildren();
       const addresses=value=>independentUniqueAddresses(value,MailServices.headerParser).map(item=>item.email && item.name!==item.email?`${item.name} <${item.email}>`:item.name).join(',\n');
