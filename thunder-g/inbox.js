@@ -1873,8 +1873,12 @@ function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,pe
     #threadTree .gm-message-snippet {
       flex:1 1 0; min-width:0; margin-inline-start:4px; overflow:hidden;
       white-space:nowrap; text-overflow:ellipsis;
-      color:light-dark(#5f6368, #bdc1c6) !important;
+      color:light-dark(#5f6368, #9aa0a6) !important;
       font-weight:400 !important;
+    }
+    #threadTree tbody > tr.table-layout:is([data-properties~="unread"], :where(.children.collapsed)[data-properties~="hasUnread"], :has(.gm-participant[data-gm-unread="true"])) :is(.sendercol-column, .correspondentcol-column, .subject-line > span:not(.gm-message-snippet, .gm-inline-labels), .datecol-column) {
+      font-weight:700 !important;
+      color:light-dark(#202124, #ffffff) !important;
     }
     /* Keep centering on the same height when 28px hover actions appear.
        Fractional label/text heights otherwise round to different baselines. */
