@@ -413,18 +413,43 @@ function previewTextSettings(value) {
     lines:Math.max(0,Math.min(100,Math.floor(Number(value?.lines)||0))),
     text:typeof value?.text==='string'?value.text.trim().slice(0,2000):''};
 }
+function decodePreviewEntities(text) {
+  const named={nbsp:' ',amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",rsquo:"'",lsquo:"'",rdquo:'"',ldquo:'"',mdash:'—',ndash:'–',hellip:'…'};
+  return text.replace(/&([a-z]+|#\d+|#x[0-9a-f]+);/gi,(full,entity)=>{
+    const lower=entity.toLowerCase();
+    if(Object.hasOwn(named,lower))return named[lower];
+    const code=lower.startsWith('#x')?parseInt(lower.slice(2),16):lower.startsWith('#')?parseInt(lower.slice(1),10):NaN;
+    return Number.isFinite(code) && code>=32 && code<=0x10FFFF && !(code>=0xD800 && code<=0xDFFF)?String.fromCodePoint(code):full;
+  });
+}
 function cleanPreviewBody(text) {
-  const cleaned=String(text || '')
+  let body=String(text || '')
     .replace(/[\u200B-\u200D\uFEFF\u034F\u00AD\u2060]/g,'')
-    .replace(/\r\n?/g,'\n')
-    .split('\n')
-    .filter(line=>!/^\s*>/.test(line));
+    .replace(/\r\n?/g,'\n');
+  if(/<!--|<!DOCTYPE|<\/?(?:html|head|body|meta|link|style|script|title|p|div|table|tr|td|th|strong|em|ul|ol|li|br|hr|span|a)\b/i.test(body)){
+    body=body
+      .replace(/<!--[\s\S]*?-->/g,' ')
+      .replace(/<!DOCTYPE[^>]*>/gi,' ')
+      .replace(/<(head|style|script|title)\b[^>]*>[\s\S]*?<\/\1>/gi,' ')
+      .replace(/<\/?(?:meta|link|base|html|head|body|style|script)\b[^>]*>/gi,' ')
+      .replace(/<\/?[a-z][a-z0-9:_-]*(?:\s+[^>]*)?>/gi,' ');
+  }
+  body=decodePreviewEntities(body)
+    // Strip Markdown-style links: drop boilerplate links, keep meaningful labels.
+    .replace(/\[\s*([^\]]+?)\s*\]\(\s*https?:\/\/[^)\s]+\s*\)/gi,(_,label)=>/^(?:view\s+(?:this\s+)?(?:email|message\s+)?in\s+(?:your\s+)?browser|view\s+online|unsubscribe|privacy\s+policy|terms(?:\s+of\s+(?:use|service))?|manage\s+preferences)$/i.test(label)?' ':label)
+    // Strip raw URLs (tracking links, angle-bracketed links, etc.).
+    .replace(/<?https?:\/\/[^\s>]+>?/gi,' ')
+    // Strip common email-client / HTML-only boilerplate phrases.
+    .replace(/this\s+(?:email|message)\s+was\s+sent\s+to\s+you\s+as\s+html-only\.?\s*(?:to\s+view\s+it,?\s*please\s+visit:?)?/gi,' ')
+    .replace(/if\s+you\s+(?:are\s+having\s+trouble|cannot|can't)\s+view(?:ing)?\s+this\s+(?:email|message)[^.\n]*\.?/gi,' ')
+    .replace(/\bview\s+(?:this\s+)?(?:email|message\s+)?in\s+(?:your\s+)?browser\.?/gi,' ');
+  const cleaned=body.split('\n').filter(line=>!/^\s*>/.test(line));
   const kept=[];
   for(const line of cleaned){
     if(kept.length && (/^--\s*$/.test(line) || /^-{5,}\s*Original Message\s*-{5,}$/i.test(line) || /^On .+wrote:\s*$/i.test(line)))break;
     kept.push(line);
   }
-  return kept.join('\n').replace(/[-=_*]{3,}/g,' ');
+  return kept.join('\n').replace(/[─━│┃┄┅┆┇┈┉┊┋═║•·∙‣⁃*_=-]{3,}/g,' ');
 }
 function cropPreviewWordBoundary(text,limit=239) {
   if(text.length<=limit+1)return text;
@@ -451,9 +476,17 @@ function trimPreviewText(text,settings) {
 }
 function cachedMessagePreview(header,settings) {
   try {
-    const normalized=trimPreviewText(header.getStringProperty?.('preview') || '',settings)
+    let normalized=trimPreviewText(header.getStringProperty?.('preview') || '',settings)
       .replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
-    return settings?.smartCrop!==false?cropPreviewWordBoundary(normalized,239):normalized.slice(0,240);
+    if(settings?.smartCrop!==false){
+      const subject=String(header.mime2DecodedSubject || header.subject || '').replace(/\s+/g,' ').trim();
+      if(subject && normalized.toLowerCase().startsWith(subject.toLowerCase())){
+        const rest=normalized.slice(subject.length).replace(/^[\s\-:|—–]+/,'').trim();
+        if(rest)normalized=rest;
+      }
+      return cropPreviewWordBoundary(normalized,239);
+    }
+    return normalized.slice(0,240);
   } catch (_) { return ''; }
 }
 function localMessagePreview(header,settings) {
@@ -468,7 +501,7 @@ function localMessagePreview(header,settings) {
     try {
       stream = folder.getMsgInputStream(header);
       const text = folder.getMsgTextFromStream(stream, header.charset || '', bytes, settings?.enabled?16384:240, true, true, {});
-      const preview = cachedMessagePreview({getStringProperty:()=>text},settings);
+      const preview = cachedMessagePreview({getStringProperty:()=>text,mime2DecodedSubject:header.mime2DecodedSubject,subject:header.subject},settings);
       if (preview) return preview;
     } catch (_) { return ''; }
     finally { try { stream?.close(); } catch (_) {} }

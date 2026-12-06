@@ -1359,4 +1359,8 @@ test('smartCrop cleans invisible preheader padding, quoted replies, signatures, 
   assert.ok(cropped.endsWith('…'));
   assert.ok(cropped.length<=240);
   assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'Hello\u200B\n> quote'},{smartCrop:false}),'Hello\u200B > quote');
+  assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'<p data-pm-slice="1 1 ">Hi Ethan,</p> <p><strong>Special Offers</strong></p>'},{smartCrop:true}),'Hi Ethan, Special Offers');
+  assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'<!-- FALL ACCENTS --> <!DOCTYPE html> <html> <head> <meta charset="UTF-8"> <title>Ad</title> </head> <body>Save 50% today</body></html>'},{smartCrop:true}),'Save 50% today');
+  assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'[ View in browser ](https://t.media.example.com/mk/123) [Privacy Policy](https://example.com/p) Flash sale starts now'},{smartCrop:true}),'Flash sale starts now');
+  assert.equal(scope.cachedMessagePreview({mime2DecodedSubject:'Final day for Black Friday deals',getStringProperty:()=>'Final day for Black Friday deals - 11:59 p.m. EST This email was sent to you as HTML-only. To view it, please visit: https://uwi.soundestlink.com/ce/v/123'},{smartCrop:true}),'11:59 p.m. EST');
 });
