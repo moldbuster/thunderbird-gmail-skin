@@ -1350,3 +1350,13 @@ test('three consecutive HotCRP notifications paint one sender and a count of thr
     assert.deepEqual(rows.map(r=>r.folded),[false,false,false,false,false]);
   }finally{scope.MailServices=saved;}
 });
+test('smartCrop cleans invisible preheader padding, quoted replies, signatures, and crops at word boundaries',()=>{
+  const raw='Hello\u200B world --- update\n> quoted line\n-- \nSignature here';
+  const hdr={getStringProperty:()=>raw};
+  assert.equal(scope.cachedMessagePreview(hdr,{smartCrop:true}),'Hello world update');
+  const longText='Word '.repeat(60).trim();
+  const cropped=scope.cachedMessagePreview({getStringProperty:()=>longText},{smartCrop:true});
+  assert.ok(cropped.endsWith('…'));
+  assert.ok(cropped.length<=240);
+  assert.equal(scope.cachedMessagePreview({getStringProperty:()=>'Hello\u200B\n> quote'},{smartCrop:false}),'Hello\u200B > quote');
+});

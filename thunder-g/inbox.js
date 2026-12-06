@@ -409,27 +409,51 @@ function installSenderDraftLabels(win,mail=globalThis.MailServices,interfaces=ty
 /* Native quick filters, cached previews, and row-scoped actions. */
 function previewTextSettings(value) {
   return {enabled:value?.enabled===true,
+    smartCrop:value?.smartCrop!==false,
     lines:Math.max(0,Math.min(100,Math.floor(Number(value?.lines)||0))),
     text:typeof value?.text==='string'?value.text.trim().slice(0,2000):''};
 }
+function cleanPreviewBody(text) {
+  const cleaned=String(text || '')
+    .replace(/[\u200B-\u200D\uFEFF\u034F\u00AD\u2060]/g,'')
+    .replace(/\r\n?/g,'\n')
+    .split('\n')
+    .filter(line=>!/^\s*>/.test(line));
+  const kept=[];
+  for(const line of cleaned){
+    if(kept.length && (/^--\s*$/.test(line) || /^-{5,}\s*Original Message\s*-{5,}$/i.test(line) || /^On .+wrote:\s*$/i.test(line)))break;
+    kept.push(line);
+  }
+  return kept.join('\n').replace(/[-=_*]{3,}/g,' ');
+}
+function cropPreviewWordBoundary(text,limit=239) {
+  if(text.length<=limit+1)return text;
+  const slice=text.slice(0,limit);
+  const lastSpace=slice.lastIndexOf(' ');
+  const cropped=(lastSpace>Math.floor(limit*0.6)?slice.slice(0,lastSpace):slice).trimEnd();
+  return `${cropped}…`;
+}
 function trimPreviewText(text,settings) {
   text=String(text || '');
-  if(!settings?.enabled)return text;
-  const lines=text.replace(/\r\n?/g,'\n').split('\n');
-  text=lines.slice(settings.lines).join('\n').trimStart();
-  if(settings.text){
-    // Match only a leading literal banner. Whitespace differences introduced
-    // by MIME extraction do not prevent a match.
-    const normalized=text.replace(/\s+/g,' ').trimStart();
-    const prefix=settings.text.replace(/\s+/g,' ');
-    if(normalized.startsWith(prefix))text=normalized.slice(prefix.length).trimStart();
+  if(settings?.enabled){
+    const lines=text.replace(/\r\n?/g,'\n').split('\n');
+    text=lines.slice(settings.lines).join('\n').trimStart();
+    if(settings.text){
+      // Match only a leading literal banner. Whitespace differences introduced
+      // by MIME extraction do not prevent a match.
+      const normalized=text.replace(/\s+/g,' ').trimStart();
+      const prefix=settings.text.replace(/\s+/g,' ');
+      if(normalized.startsWith(prefix))text=normalized.slice(prefix.length).trimStart();
+    }
   }
+  if(settings?.smartCrop!==false)text=cleanPreviewBody(text);
   return text;
 }
 function cachedMessagePreview(header,settings) {
   try {
-    return trimPreviewText(header.getStringProperty?.('preview') || '',settings)
-      .replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240);
+    const normalized=trimPreviewText(header.getStringProperty?.('preview') || '',settings)
+      .replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+    return settings?.smartCrop!==false?cropPreviewWordBoundary(normalized,239):normalized.slice(0,240);
   } catch (_) { return ''; }
 }
 function localMessagePreview(header,settings) {
