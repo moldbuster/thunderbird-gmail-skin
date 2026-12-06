@@ -923,8 +923,7 @@ function installIndependentReader(win) {
     .avatar img { inline-size:100%; block-size:100%; border-radius:inherit; object-fit:cover; }
     .name,.address,.via { user-select:text; cursor:text; }
     .via { font-weight:400; margin-inline-start:.35em; }
-    .name { display:inline-flex; align-items:center; gap:4px; font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-    .gm-verified-badge { display:inline-flex; align-items:center; justify-content:center; flex:none; inline-size:15px; block-size:15px; color:#1a73e8; }
+    .name { display:block; font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
     .address { display:block; font-size:.85em; opacity:.75; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
     time { font-size:.85em; white-space:nowrap; opacity:.8; padding-block-start:2px; }
     .tags { display:flex; flex-wrap:wrap; gap:.35em; margin:4px 0 4px var(--message-inset); }
@@ -1406,8 +1405,7 @@ function installIndependentReader(win) {
     const updatePreview=()=>{preview.textContent=previews.get(header,isCurrent,()=>{})};
     preview.textContent=previews.get(header,isCurrent,updatePreview);
     const sender=text('span','sender',''),senderAddress=text('span','address',address),via=text('span','via','');
-    const senderNameNode=text('span','name',name);
-    via.hidden=true;senderAddress.append(via);sender.append(senderNameNode,senderAddress,preview);
+    via.hidden=true;senderAddress.append(via);sender.append(text('span','name',name),senderAddress,preview);
     const avatar=text('span','avatar',initials),photo=independentAvatar(address);
     if(photo) {
       const image=doc.createElement('img');image.alt='';image.setAttribute('src',photo);
@@ -1420,30 +1418,14 @@ function installIndependentReader(win) {
     const meta=doc.createElement('div');meta.className='message-meta';
     const dkim=text('span','dkim-status','');dkim.setAttribute('role','status');
     let bimiTicket=0;
-    function setVerifiedBadge(domain){
-      senderNameNode.querySelector('.gm-verified-badge')?.remove();
-      if(!domain)return;
-      const badge=doc.createElement('span');badge.className='gm-verified-badge';
-      badge.setAttribute('role','img');
-      const tip=gmText("The sender of this email has verified that they own $1 and the logo in the profile image.",domain);
-      badge.title=tip;badge.setAttribute('aria-label',tip);
-      const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');
-      svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','15');svg.setAttribute('height','15');svg.setAttribute('aria-hidden','true');
-      const path=doc.createElementNS('http://www.w3.org/2000/svg','path');
-      path.setAttribute('fill','currentColor');
-      path.setAttribute('d','M23 12l-2.44-2.79.34-3.69-3.61-.82-1.89-3.2L12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 12l2.44 2.79-.34 3.7 3.61.82L8.6 22.5l3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69L23 12zm-12.91 4.72l-3.8-3.81 1.48-1.48 2.32 2.33 5.85-5.87 1.48 1.48-7.33 7.35z');
-      svg.append(path);badge.append(svg);senderNameNode.append(badge);
-    }
     async function refreshBimi(){
       const attempt=++bimiTicket;
-      setVerifiedBadge(null);
       if(!photo)avatar.replaceChildren(doc.createTextNode(initials));
       if(photo || typeof independentBimiEnabled==='undefined' || !independentBimiEnabled || !liveDkim)return;
       let domain;try{domain=independentBimiDomain(address,liveDkim,host=>Services.eTLD.getBaseDomainFromHost(host));}catch(_){return;}
       if(!domain)return;
       try {const result=await verifyIndependentDkim(domain);
         if(!isCurrent() || attempt!==bimiTicket || !independentBimiEnabled || !result?.logo?.startsWith('data:image/svg+xml;base64,'))return;
-        setVerifiedBadge(domain);
         const image=doc.createElement('img');image.alt='';gmBindValue(image, "title", () => gmText("DNS-published BIMI logo"));image.setAttribute('src',result.logo);
         image.addEventListener('error',()=>{if(attempt===bimiTicket)avatar.replaceChildren(doc.createTextNode(initials));},{once:true});avatar.replaceChildren(image);
       }catch(_){}
