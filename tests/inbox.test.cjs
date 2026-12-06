@@ -885,6 +885,84 @@ test('participant summaries hide Thunderbird\'s bare sender text, keep the count
   scope.renderConversationParticipants({document:doc},row,[messages[0]],options);assert.equal(cell.textContent,'Someone else');
 });
 
+test('name-only senders hide the native address text, keep the count last, and undo cleanly',()=>{
+  // Minimal DOM: Thunderbird's fillRow writes the sender with cell.textContent.
+  class Text{constructor(value){this.nodeType=3;this.data=value;this.parentNode=null}get textContent(){return this.data}
+    get nextSibling(){const s=this.parentNode?.childNodes;return s?s[s.indexOf(this)+1]||null:null}
+    replaceWith(...nodes){this.parentNode.replaceChild(this,nodes)}remove(){this.parentNode?.removeChild(this)}}
+  class Element{
+    constructor(tag){this.nodeType=1;this.tagName=tag;this.childNodes=[];this.attributes=new Map();this.className='';this.title='';this.parentNode=null}
+    get textContent(){return this.childNodes.map(node=>node.textContent).join('')}
+    set textContent(value){for(const node of this.childNodes)node.parentNode=null;this.childNodes=[];if(value!=='')this.append(new Text(value))}
+    get nextSibling(){const s=this.parentNode?.childNodes;return s?s[s.indexOf(this)+1]||null:null}
+    detach(node){node.parentNode?.removeChild(node)}
+    removeChild(node){this.childNodes=this.childNodes.filter(child=>child!==node);node.parentNode=null}
+    append(...nodes){for(const node of nodes){const item=typeof node==='string'?new Text(node):node;this.detach(item);item.parentNode=this;this.childNodes.push(item)}}
+    insertBefore(node,before){this.detach(node);node.parentNode=this;const i=this.childNodes.indexOf(before);this.childNodes.splice(i<0?this.childNodes.length:i,0,node)}
+    replaceChild(old,nodes){const i=this.childNodes.indexOf(old);old.parentNode=null;for(const node of nodes)this.detach(node);this.childNodes.splice(this.childNodes.indexOf(old)<0?i:this.childNodes.indexOf(old),1,...nodes);for(const node of nodes)node.parentNode=this}
+    replaceWith(...nodes){this.parentNode.replaceChild(this,nodes)}
+    remove(){this.parentNode?.removeChild(this)}
+    matches(selector){return selector.split(',').some(part=>part.trim()==='.'+this.className || part.trim().slice(1)===this.className.split(' ').find(c=>'.'+c===part.trim()))}
+    querySelectorAll(selector){const found=[];for(const node of this.childNodes){if(node.nodeType!==1)continue;if(node.matches(selector))found.push(node);found.push(...node.querySelectorAll(selector))}return found}
+    querySelector(selector){return this.querySelectorAll(selector)[0] || null}
+  }
+  const doc={createElement:tag=>new Element(tag),createTextNode:value=>new Text(value)};
+  const headers=[{author:'ncrooks@berkeley.edu',mime2DecodedAuthor:'Natacha Crooks <ncrooks@berkeley.edu>'},
+    {author:'bare@example.org'},{author:'__boom'}];
+  const win={document:doc,gDBView:{getMsgHdrAt:index=>headers[index]}};
+  const saved=scope.MailServices;
+  scope.MailServices={headerParser:{parseDecodedHeader:value=>{
+    if(value==='__boom')throw new Error('recycled row');
+    const match=String(value).match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+    if(match)return [{name:match[1],email:match[2]}];
+    return String(value).includes('@')?[{name:'',email:value}]:[{name:value,email:''}];
+  }}};
+  try{
+    const makeRow=()=>{const row=new Element('tr');row.dataset={};const cell=new Element('td');cell.className='sendercol-column';row.append(cell);return {row,cell};};
+    // Native text is wrapped in a hidden span; only the display name shows.
+    let {row,cell}=makeRow();row.index=0;cell.textContent='Natacha Crooks <ncrooks@berkeley.edu>';
+    const count=doc.createElement('span');count.className='gm-thread-count';count.textContent='3';cell.append(count);
+    scope.renderNameOnlySender(win,row,true);
+    let [hidden,visible,badge]=cell.childNodes;
+    assert.equal(hidden.className,'gm-sender-name-hidden','the native address text is wrapped so CSS can hide it');
+    assert.equal(hidden.textContent,'Natacha Crooks <ncrooks@berkeley.edu>');
+    assert.equal(visible.className,'gm-sender-name-only');assert.equal(visible.textContent,'Natacha Crooks');
+    assert.equal(visible.title,'Natacha Crooks <ncrooks@berkeley.edu>','the tooltip keeps the full address');
+    assert.equal(badge,count,'the message count stays after the name');
+    // Re-rendering (row recycling) must not nest or duplicate.
+    scope.renderNameOnlySender(win,row,true);
+    [hidden,visible,badge]=cell.childNodes;
+    assert.equal(cell.querySelectorAll('.gm-sender-name-hidden').length,1);
+    assert.equal(cell.querySelectorAll('.gm-sender-name-only').length,1);
+    assert.equal(badge,count);
+    // Toggling the setting off restores the plain native text node.
+    scope.renderNameOnlySender(win,row,false);
+    assert.equal(cell.childNodes[0].nodeType,3,'disabling restores the bare text');
+    assert.equal(cell.childNodes[0].textContent,'Natacha Crooks <ncrooks@berkeley.edu>');
+    assert.equal(cell.querySelector('.gm-sender-name-only'),null);
+    // A header without a display name falls back to the address itself.
+    ({row,cell}=makeRow());row.index=1;cell.textContent='bare@example.org';
+    scope.renderNameOnlySender(win,row,true);
+    assert.equal(cell.querySelector('.gm-sender-name-only').textContent,'bare@example.org');
+    // Dummy rows and cells already handled by chips or draft labels stay untouched.
+    ({row,cell}=makeRow());row.index=0;row.dataset.properties='dummy';cell.textContent='someone@example.org';
+    scope.renderNameOnlySender(win,row,true);
+    assert.equal(cell.childNodes[0].nodeType,3,'dummy rows keep their native text');
+    ({row,cell}=makeRow());row.index=0;cell.textContent='Natacha Crooks <ncrooks@berkeley.edu>';
+    const chips=doc.createElement('div');chips.className='gm-participants';cell.append(chips);
+    scope.renderNameOnlySender(win,row,true);
+    assert.equal(cell.querySelector('.gm-sender-name-only'),null,'participant chips win over name-only senders');
+    ({row,cell}=makeRow());row.index=0;cell.textContent='Draft';
+    const draft=doc.createElement('div');draft.className='gm-draft-sender-content';cell.append(draft);
+    scope.renderNameOnlySender(win,row,true);
+    assert.equal(cell.querySelector('.gm-sender-name-only'),null,'draft labels win over name-only senders');
+    // A recycled row whose header lookup throws is skipped, not crashed.
+    ({row,cell}=makeRow());row.index=2;cell.textContent='stale@example.org';
+    scope.renderNameOnlySender(win,row,true);
+    assert.equal(cell.childNodes[0].nodeType,3,'a throwing parser leaves the cell alone');
+  }finally{scope.MailServices=saved;}
+});
+
 test('empty and colored stars share vector geometry instead of font-dependent glyph sizes',()=>{
   const svg=id=>decodeURIComponent(scope.gmStarImage(id).split(',')[1].slice(0,-2));
   const empty=svg();

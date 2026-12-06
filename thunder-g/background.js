@@ -14,9 +14,9 @@ async function startThunderG() {
   let previewTrimming=null,inPlaceSearch=false,searchNewestFirst=true,conversationCacheSize=200;
   let coloredStars=null,dockIconEnabled=false,dockIconPreferences={};
   let googleFontsEnabled = false;
-  let defaultReplyBehavior='reply',gmailShortcuts=false, compactConversations=true, searchResultsAsList=true, showColumnHeaders = false, threadGuides = true, threadExpandArrows=false, personalIndicators=false, gmailLabelIcons=false, showNewMessageSymbol=false, independentReader = false, hideTodayPane = false, messagesPerPage = 0, composeAutosave = true, composeAutosaveMinutes = 1, composeAutosaveMode = 'auto', bimiEnabled = false, inlineReplyEnabled = false, inlineNewMessageEnabled = false;
+  let defaultReplyBehavior='reply',gmailShortcuts=false, compactConversations=true, searchResultsAsList=true, showColumnHeaders = false, threadGuides = true, threadExpandArrows=false, personalIndicators=false, nameOnlySenders=true, gmailLabelIcons=false, showNewMessageSymbol=false, independentReader = false, hideTodayPane = false, messagesPerPage = 0, composeAutosave = true, composeAutosaveMinutes = 1, composeAutosaveMode = 'auto', bimiEnabled = false, inlineReplyEnabled = false, inlineNewMessageEnabled = false;
   try {
-    const settings = await browser.storage.local.get({googleFontsEnabled:false,defaultReplyBehavior:'reply',inPlaceSearch:false,searchNewestFirst:true,conversationCacheSize:200,previewTrimming:null,dockIconPreferences:{},dockIconEnabled:false,coloredStars:null,gmailShortcuts:false,compactConversations:true,searchResultsAsList:true,showColumnHeaders:false,threadGuides:true,threadExpandArrows:false,personalIndicators:false,gmailLabelIcons:false,showNewMessageSymbol:false,independentReader:false,hideTodayPane:false,messagesPerPage:0,composeAutosave:true,composeAutosaveMinutes:1,composeAutosaveMode:'auto',bimiEnabled:false,inlineReplyEnabled:false,inlineNewMessageEnabled:false});
+    const settings = await browser.storage.local.get({googleFontsEnabled:false,defaultReplyBehavior:'reply',inPlaceSearch:false,searchNewestFirst:true,conversationCacheSize:200,previewTrimming:null,dockIconPreferences:{},dockIconEnabled:false,coloredStars:null,gmailShortcuts:false,compactConversations:true,searchResultsAsList:true,showColumnHeaders:false,threadGuides:true,threadExpandArrows:false,personalIndicators:false,nameOnlySenders:true,gmailLabelIcons:false,showNewMessageSymbol:false,independentReader:false,hideTodayPane:false,messagesPerPage:0,composeAutosave:true,composeAutosaveMinutes:1,composeAutosaveMode:'auto',bimiEnabled:false,inlineReplyEnabled:false,inlineNewMessageEnabled:false});
     searchResultsAsList=settings.searchResultsAsList!==false;
     inPlaceSearch=settings.inPlaceSearch===true;
     searchNewestFirst=settings.searchNewestFirst!==false;
@@ -27,6 +27,7 @@ async function startThunderG() {
     dockIconPreferences=settings.dockIconPreferences;
     threadExpandArrows=settings.threadExpandArrows===true;
     personalIndicators=settings.personalIndicators===true;
+    nameOnlySenders=settings.nameOnlySenders!==false;
     gmailLabelIcons=settings.gmailLabelIcons===true;
     showNewMessageSymbol=settings.showNewMessageSymbol===true;
     showColumnHeaders = settings.showColumnHeaders === true;
@@ -55,6 +56,7 @@ async function startThunderG() {
   try{await browser.inlineLabels.setDockIcon?.(dockIconEnabled,dockIconPreferences);}catch(error){console.error('Thunder-G Dock icon:',error);}
   await browser.inlineLabels.setThreadExpandArrows?.(threadExpandArrows);
   await browser.inlineLabels.setPersonalIndicators?.(personalIndicators);
+  await browser.inlineLabels.setNameOnlySenders?.(nameOnlySenders);
   await browser.inlineLabels.setGmailLabelIcons?.(gmailLabelIcons);
   await browser.inlineLabels.setShowNewMessageSymbol?.(showNewMessageSymbol);
   await browser.inlineLabels.setGoogleFontsEnabled?.(googleFontsEnabled);
@@ -85,6 +87,7 @@ async function startThunderG() {
     if(area==='local' && changes.gmailLabelIcons)browser.inlineLabels.setGmailLabelIcons?.(changes.gmailLabelIcons.newValue===true)?.catch(console.error);
     if(area==='local' && changes.showNewMessageSymbol)browser.inlineLabels.setShowNewMessageSymbol?.(changes.showNewMessageSymbol.newValue===true)?.catch(console.error);
     if(area==='local' && changes.personalIndicators)browser.inlineLabels.setPersonalIndicators?.(changes.personalIndicators.newValue===true)?.catch(console.error);
+    if(area==='local' && changes.nameOnlySenders)browser.inlineLabels.setNameOnlySenders?.(changes.nameOnlySenders.newValue!==false)?.catch(console.error);
     if(area==='local' && changes.threadExpandArrows)browser.inlineLabels.setThreadExpandArrows?.(changes.threadExpandArrows.newValue===true)?.catch(console.error);
     if(area==='local' && changes.googleFontsEnabled)browser.inlineLabels.setGoogleFontsEnabled(changes.googleFontsEnabled.newValue===true).catch(console.error);
     if(area==='local' && changes.threadGuides)browser.inlineLabels.setThreadGuides(changes.threadGuides.newValue!==false).catch(console.error);

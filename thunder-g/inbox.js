@@ -148,6 +148,10 @@ function renderConversationParticipants(win,row,messages,options={}) {
   const signature=JSON.stringify([summary.title,summary.items]);
   const previous=cell.querySelector('.gm-participants');
   if(previous && previous._gmSignature===signature)return summary;
+  // Name-only senders yield to participant chips: unwrap the hidden native
+  // text first so it gets re-wrapped (and hidden) below.
+  cell.querySelector('.gm-sender-name-only')?.remove();
+  for(const wrapper of cell.querySelectorAll('.gm-sender-name-hidden'))wrapper.replaceWith(...wrapper.childNodes);
   clearConversationParticipants(row);
   const doc=win.document;
   // Native fillRow writes the sender as plain text straight into the cell
@@ -172,6 +176,41 @@ function renderConversationParticipants(win,row,messages,options={}) {
   const count=cell.querySelector('.gm-thread-count');
   if(count)cell.insertBefore(list,count);else cell.append(list);
   return summary;
+}
+// Gmail's list shows only the sender display name. Thunderbird writes the full
+// "Name <email>" as plain text into the cell, so wrap that native text in a
+// hidden span and insert a visible name-only span next to it. Participant
+// chips and draft labels already replace the sender text and win instead.
+function renderNameOnlySender(win,row,enabled=true) {
+  const cell=row.querySelector('.sendercol-column, .correspondentcol-column');
+  if(!cell)return;
+  // Undo a previous pass first so repeated renders stay idempotent.
+  cell.querySelector('.gm-sender-name-only')?.remove();
+  for(const wrapper of cell.querySelectorAll('.gm-sender-name-hidden'))wrapper.replaceWith(...wrapper.childNodes);
+  if(!enabled || cell.querySelector('.gm-participants, .gm-draft-sender-content'))return;
+  if((row.dataset.properties || '').split(' ').includes('dummy'))return;
+  try{
+    const header=win.gDBView?.getMsgHdrAt(row.index);
+    if(!header)return;
+    const parsed=MailServices.headerParser.parseDecodedHeader(header.mime2DecodedAuthor || header.author)?.[0];
+    if(!parsed)return;
+    const name=(parsed.name || '').trim() || parsed.email;
+    if(!name)return;
+    // Native fillRow writes the sender as plain text straight into the cell.
+    // Hide that text and show only the display name, like Gmail does.
+    const native=[...cell.childNodes].filter(node=>!(node.nodeType===1 && /(^|\s)gm-/.test(node.className || '')));
+    if(!native.length)return;
+    const doc=win.document;
+    const hidden=doc.createElement('span');
+    hidden.className='gm-sender-name-hidden';
+    cell.insertBefore(hidden,native[0]);
+    hidden.append(...native);
+    const visible=doc.createElement('span');
+    visible.className='gm-sender-name-only';
+    visible.textContent=name;
+    if(parsed.email)visible.title=`${name} <${parsed.email}>`;
+    cell.insertBefore(visible,hidden.nextSibling);
+  }catch(_){/* A recycled row can temporarily lose its header. */}
 }
 function nativeThreadMessages(view,index) {
   try{
@@ -1588,7 +1627,7 @@ function installInboxRowPositions(win,tree) {
   return ()=>{previous=null;for(const restore of restores)restore();};
 }
 
-function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,personalIndicators=false,coloredStars=null,previewTrimming=null,reader=null,openSettings=null}={}) {
+function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,personalIndicators=false,nameOnlySenders=true,coloredStars=null,previewTrimming=null,reader=null,openSettings=null}={}) {
   const doc = win.document;
   const tree = doc.getElementById('threadTree');
   if (!tree) return {close(){}};
@@ -1624,6 +1663,13 @@ function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,pe
     for (const row of tree.querySelectorAll('tr.table-layout')) renderPersonalIndicator(row);
   }
   setPersonalIndicators(personalIndicators);
+  function renderSenderName(row) {
+    renderNameOnlySender(win, row, nameOnlySenders);
+  }
+  function setNameOnlySenders(enabled) {
+    nameOnlySenders = enabled === true;
+    for (const row of tree.querySelectorAll('tr.table-layout')) renderSenderName(row);
+  }
   const restoreRangeUpdates=installInboxRangeUpdates(win,tree);
   const restoreRowPositions=installInboxRowPositions(win,tree);
   const edgeBounce = installInboxEdgeBounce(win, tree);
@@ -1893,6 +1939,7 @@ function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,pe
     stars.render(row);
     drafts.render(row);
     conversationCounts.render(row);
+    renderSenderName(row);
     consecutiveRows.schedule();
     actionTargets.delete(row);
     if ((row.dataset.properties || '').split(' ').includes('dummy')) {
@@ -2055,6 +2102,8 @@ function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,pe
     if (prototype?.fillRow === wrapped) prototype.fillRow = original;
     for (const node of doc.querySelectorAll('.gm-row-actions, .gm-message-snippet, .gm-message-drag-handle, .gm-participants')) node.remove();
     for (const node of doc.querySelectorAll('.gm-native-thread-sender')) node.replaceWith(...node.childNodes);
+    for (const node of doc.querySelectorAll('.gm-sender-name-only')) node.remove();
+    for (const node of doc.querySelectorAll('.gm-sender-name-hidden')) node.replaceWith(...node.childNodes);
     for (const line of doc.querySelectorAll('.gm-has-snippet')) line.classList.remove('gm-has-snippet');
     for (const row of doc.querySelectorAll('#threadTree tr.table-layout')) delete row.dataset.gmThreadGuide;
     style.remove();
@@ -2086,5 +2135,5 @@ function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,pe
   // Native row/property updates handle changed mail. Focus alone changes no
   // preview content and must not rebuild the list when leaving the reader.
   win.addEventListener('unload',close,{once:true});
-  return {close,setPersonalIndicators,setThreadGuides,setPreviewTrimming(value){previewSettings=previewTextSettings(value);refreshPreviews();},setColoredStars:stars.configure,setThreadExpandArrows:threadToggles.setEnabled};
+  return {close,setNameOnlySenders,setPersonalIndicators,setThreadGuides,setPreviewTrimming(value){previewSettings=previewTextSettings(value);refreshPreviews();},setColoredStars:stars.configure,setThreadExpandArrows:threadToggles.setEnabled};
 }

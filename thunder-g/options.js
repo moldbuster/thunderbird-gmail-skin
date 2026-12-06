@@ -199,6 +199,25 @@ if (personalIndicators) {
   });
 }
 
+const nameOnlySenders = document.getElementById('name-only-senders');
+if(nameOnlySenders){
+  nameOnlySenders.disabled=true;
+  browser.storage.local.get({nameOnlySenders:true}).then(settings=>{
+    nameOnlySenders.checked=settings.nameOnlySenders!==false;
+    nameOnlySenders.disabled=false;
+  }).catch(()=>reportStatus(gmText("Unable to load settings.")));
+  nameOnlySenders.addEventListener('change',async ()=>{
+    nameOnlySenders.disabled=true;
+    try {
+      await browser.storage.local.set({nameOnlySenders:nameOnlySenders.checked});
+      reportStatus(gmText("Saved."));
+    } catch (_) {
+      nameOnlySenders.checked=!nameOnlySenders.checked;
+      reportStatus(gmText("Unable to save. Please try again."));
+    } finally {nameOnlySenders.disabled=false;}
+  });
+}
+
 const threadExpandArrows = document.getElementById('thread-expand-arrows');
 if(threadExpandArrows){
   threadExpandArrows.disabled=true;

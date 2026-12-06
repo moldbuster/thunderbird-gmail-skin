@@ -268,7 +268,7 @@ var inlineLabels = class extends ExtensionCommon.ExtensionAPI {
     ]);
     let hideTodayPane = false, showColumnHeaders = false, searchResultsAsList=true,inPlaceSearch=false,searchNewestFirst=true;
     const searchViews=new Map();
-    let messagesPerPage = 0, independentReader = false, threadGuides = true, threadExpandArrows=false, personalIndicators=false, gmailLabelIcons=false, showNewMessageSymbol=false, coloredStars=null,previewTrimming=null;
+    let messagesPerPage = 0, independentReader = false, threadGuides = true, threadExpandArrows=false, personalIndicators=false, nameOnlySenders=true, gmailLabelIcons=false, showNewMessageSymbol=false, coloredStars=null,previewTrimming=null;
     const readers = new Map();
     const tagMenus=new Map();
     const pagedDocuments = new Map(), zoomWindows = new Map();
@@ -401,12 +401,12 @@ var inlineLabels = class extends ExtensionCommon.ExtensionAPI {
       pagedDocuments.set(doc,pages); pages.setSize(messagesPerPage);
       const zoom = installMailZoom(doc.defaultView,fontSize,action=>reader.zoom(action));
       const dates = installCompactDates(doc.defaultView);
-      const inbox = installInboxControls(doc.defaultView,{threadGuides,threadExpandArrows,personalIndicators,coloredStars,previewTrimming,reader,openSettings:()=>settingsFire?.async().catch(console.error)});
+      const inbox = installInboxControls(doc.defaultView,{threadGuides,threadExpandArrows,personalIndicators,nameOnlySenders,coloredStars,previewTrimming,reader,openSettings:()=>settingsFire?.async().catch(console.error)});
       const searchStatus=installGmailSearchStatus(doc.defaultView);
       const conversationBrowser = watchConversationBrowser(doc.defaultView, attach);
       const detach=event=>{if(event.target!==doc)return;const controller=documents.get(doc);documents.delete(doc);controller?.close();};
       doc.defaultView.addEventListener('unload',detach,{once:true});
-      documents.set(doc, { setPreviewTrimming:inbox.setPreviewTrimming, setColoredStars:inbox.setColoredStars, setPersonalIndicators:inbox.setPersonalIndicators, setThreadExpandArrows:inbox.setThreadExpandArrows, setThreadGuides(enabled){inbox.setThreadGuides(enabled);}, refresh() { labels.refresh(); dates.refresh(); }, close() {
+      documents.set(doc, { setPreviewTrimming:inbox.setPreviewTrimming, setColoredStars:inbox.setColoredStars, setPersonalIndicators:inbox.setPersonalIndicators, setNameOnlySenders:inbox.setNameOnlySenders, setThreadExpandArrows:inbox.setThreadExpandArrows, setThreadGuides(enabled){inbox.setThreadGuides(enabled);}, refresh() { labels.refresh(); dates.refresh(); }, close() {
         doc.defaultView.removeEventListener('unload',detach);
         searchStatus.close();folderSize.close();
         readers.delete(doc);
@@ -591,6 +591,7 @@ var inlineLabels = class extends ExtensionCommon.ExtensionAPI {
       async setGmailLabelIcons(enabled){gmailLabelIcons=enabled===true;for(const doc of documents.keys())doc.documentElement.toggleAttribute("data-gm-label-icons",gmailLabelIcons);},
       async setShowNewMessageSymbol(enabled){showNewMessageSymbol=enabled===true;for(const doc of documents.keys())doc.documentElement.toggleAttribute("data-gm-new-message-symbol",showNewMessageSymbol);},
       async setPersonalIndicators(enabled){personalIndicators=enabled===true;for(const controller of documents.values())controller.setPersonalIndicators(personalIndicators);},
+      async setNameOnlySenders(enabled){nameOnlySenders=enabled===true;for(const controller of documents.values())controller.setNameOnlySenders?.(nameOnlySenders);},
       async setThreadExpandArrows(enabled){threadExpandArrows=enabled===true;for(const controller of documents.values())controller.setThreadExpandArrows?.(threadExpandArrows);},
       async setGoogleFontsEnabled(enabled) {
         googleFontsEnabled = enabled === true;

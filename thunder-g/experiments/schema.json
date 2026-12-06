@@ -331,6 +331,17 @@
         ]
       },
       {
+        "name": "setNameOnlySenders",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          {
+            "name": "enabled",
+            "type": "boolean"
+          }
+        ]
+      },
+      {
         "name": "setThreadExpandArrows",
         "type": "function",
         "async": true,

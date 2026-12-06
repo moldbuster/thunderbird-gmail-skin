@@ -254,6 +254,12 @@
     display: none;
   }
 
+  /* Name-only senders: hide Thunderbird's native "Name <email>" text and
+     show just the display name (with the full address as a tooltip). */
+  #threadTree .gm-sender-name-hidden {
+    display: none;
+  }
+
   #threadTree .gm-thread-count {
     margin-inline-start: 0.35em;
     color: var(--gm-muted) !important;
