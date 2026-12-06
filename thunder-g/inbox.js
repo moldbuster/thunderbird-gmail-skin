@@ -173,6 +173,55 @@ function renderConversationParticipants(win,row,messages,options={}) {
   if(count)cell.insertBefore(list,count);else cell.append(list);
   return summary;
 }
+function singleSenderDisplayName(author,{parser,isMe=()=>false,meLabel='me',addressCache=new Map()}={}) {
+  const raw=String(author || '').trim();
+  if(!raw)return {label:'',title:''};
+  let address=addressCache.get(raw);
+  if(address===undefined){
+    try{
+      const parsed=parser?.parseDecodedHeader(raw)?.[0];
+      address=parsed?{name:parsed.name,email:parsed.email}:null;
+      if(addressCache.size>=256)addressCache.delete(addressCache.keys().next().value);
+      addressCache.set(raw,address);
+    }catch(_){address=null;}
+  }
+  const email=String(address?.email || (raw.includes('@') && !raw.includes(' ')?raw:'')).trim().toLowerCase();
+  const cleanName=String(address?.name || '').replace(/^["'\s]+|["'\s]+$/g,'');
+  if(email && isMe(email))return {label:meLabel,title:cleanName?`${cleanName} <${email}>`:email};
+  if(cleanName && !cleanName.includes('@'))return {label:cleanName,title:email?`${cleanName} <${email}>`:cleanName};
+  if(email)return {label:email.split('@')[0] || email,title:cleanName?`${cleanName} <${email}>`:email};
+  return {label:raw,title:raw};
+}
+function clearSingleSenderName(row) {
+  row.querySelector('.gm-single-sender')?.remove();
+  for(const wrapper of row.querySelectorAll?.('.gm-native-single-sender') || [])wrapper.replaceWith(...wrapper.childNodes);
+}
+function renderSingleSenderName(win,row,header,options={}) {
+  const cell=row.querySelector('.sendercol-column, .correspondentcol-column');
+  if(!cell || !header || cell.querySelector('.gm-participants') || cell.querySelector('.gm-draft-sender-content')){
+    clearSingleSenderName(row);return null;
+  }
+  const author=header.mime2DecodedAuthor || header.author || '';
+  const summary=singleSenderDisplayName(author,options);
+  if(!summary.label){clearSingleSenderName(row);return null;}
+  const signature=JSON.stringify([summary.label,summary.title]);
+  const previous=cell.querySelector('.gm-single-sender');
+  if(previous && previous._gmSignature===signature)return summary;
+  clearSingleSenderName(row);
+  const doc=win.document;
+  const native=[...cell.childNodes].filter(node=>!(node.nodeType===1 && /(^|\s)gm-/.test(node.className || '')));
+  if(native.length){
+    const wrapper=doc.createElement('span');wrapper.className='gm-native-single-sender';
+    cell.insertBefore(wrapper,native[0]);wrapper.append(...native);
+  }
+  const span=doc.createElement('span');
+  span.className='gm-single-sender';span.textContent=summary.label;
+  if(summary.title)span.title=summary.title;
+  span._gmSignature=signature;
+  const count=cell.querySelector('.gm-thread-count');
+  if(count)cell.insertBefore(span,count);else cell.append(span);
+  return summary;
+}
 function nativeThreadMessages(view,index) {
   try{
     const thread=view?.getThreadContainingIndex?.(index),messages=[];
@@ -1588,7 +1637,7 @@ function installInboxRowPositions(win,tree) {
   return ()=>{previous=null;for(const restore of restores)restore();};
 }
 
-function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,personalIndicators=false,coloredStars=null,previewTrimming=null,reader=null,openSettings=null}={}) {
+function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,personalIndicators=false,nameOnlySender=true,coloredStars=null,previewTrimming=null,reader=null,openSettings=null}={}) {
   const doc = win.document;
   const tree = doc.getElementById('threadTree');
   if (!tree) return {close(){}};
@@ -1644,6 +1693,28 @@ function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,pe
   const threadDefaults = installCollapsedThreadDefaults(win);
   let closed = false, prototype, original, wrapped, rowClass, originalHeight;
   let showThreadGuides=threadGuides===true;
+  let showNameOnlySender=nameOnlySender!==false;
+  const senderAddressCache=new Map();
+  let senderMeIdentities=new Set(Array.from(globalThis.MailServices?.accounts?.allIdentities || [], identity => identity.email?.toLowerCase()).filter(Boolean));
+  function applySingleSender(row,header){
+    if(!showNameOnlySender || !header){clearSingleSenderName(row);return;}
+    renderSingleSenderName(win,row,header,{
+      parser:globalThis.MailServices?.headerParser,
+      isMe:email=>senderMeIdentities.has(email),
+      meLabel:gmText("me"),
+      addressCache:senderAddressCache
+    });
+  }
+  function setNameOnlySender(enabled){
+    showNameOnlySender=enabled!==false;
+    if(showNameOnlySender)senderMeIdentities=new Set(Array.from(globalThis.MailServices?.accounts?.allIdentities || [], identity => identity.email?.toLowerCase()).filter(Boolean));
+    if(closed)return;
+    for(const row of doc.querySelectorAll('#threadTree tr.table-layout')){
+      if((row.dataset.properties || '').split(' ').includes('dummy')){clearSingleSenderName(row);continue;}
+      let header=null;try{header=win.gDBView?.getMsgHdrAt(row.index);}catch(_){}
+      applySingleSender(row,header);
+    }
+  }
   function renderThreadGuide(row) {
     delete row.dataset.gmThreadGuide;
     if(!showThreadGuides || (row.dataset.properties || '').split(' ').includes('dummy') ||
@@ -1663,6 +1734,7 @@ function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,pe
   const style = doc.createElement('style');
   style.textContent = `
     #threadTree tr[data-gm-folded-member] { display:none !important; }
+    #threadTree .gm-native-single-sender { display:none !important; }
     #threadTree[data-gm-hide-thread-arrows] tr:not([data-properties~="dummy"]) .twisty { display: none !important; }
     .gm-inbox-settings {
       appearance:none;
@@ -1896,6 +1968,7 @@ function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,pe
     consecutiveRows.schedule();
     actionTargets.delete(row);
     if ((row.dataset.properties || '').split(' ').includes('dummy')) {
+      clearSingleSenderName(row);
       row.querySelector('.gm-row-actions')?.remove();
       row.querySelector('.gm-message-snippet')?.remove();
       row.querySelector('.subject-line')?.classList?.remove('gm-has-snippet');
@@ -1906,6 +1979,7 @@ function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,pe
     let header;
     try { header = win.gDBView?.getMsgHdrAt(row.index); } catch (_) { return; }
     if (!header) return;
+    applySingleSender(row,header);
     const identity={key:header.messageKey,folderURI:header.folder?.URI};
     const oldIdentity=row._gmPreviewIdentity;
     if(!oldIdentity || oldIdentity.key!==identity.key || oldIdentity.folderURI!==identity.folderURI){
@@ -2053,8 +2127,8 @@ function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,pe
     tree.removeEventListener('pointermove',resumeHover);
     delete tree._gmSmartActionPending;tree.removeAttribute?.('data-gm-smart-action-done');
     if (prototype?.fillRow === wrapped) prototype.fillRow = original;
-    for (const node of doc.querySelectorAll('.gm-row-actions, .gm-message-snippet, .gm-message-drag-handle, .gm-participants')) node.remove();
-    for (const node of doc.querySelectorAll('.gm-native-thread-sender')) node.replaceWith(...node.childNodes);
+    for (const node of doc.querySelectorAll('.gm-row-actions, .gm-message-snippet, .gm-message-drag-handle, .gm-participants, .gm-single-sender')) node.remove();
+    for (const node of doc.querySelectorAll('.gm-native-thread-sender, .gm-native-single-sender')) node.replaceWith(...node.childNodes);
     for (const line of doc.querySelectorAll('.gm-has-snippet')) line.classList.remove('gm-has-snippet');
     for (const row of doc.querySelectorAll('#threadTree tr.table-layout')) delete row.dataset.gmThreadGuide;
     style.remove();
@@ -2086,5 +2160,5 @@ function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,pe
   // Native row/property updates handle changed mail. Focus alone changes no
   // preview content and must not rebuild the list when leaving the reader.
   win.addEventListener('unload',close,{once:true});
-  return {close,setPersonalIndicators,setThreadGuides,setPreviewTrimming(value){previewSettings=previewTextSettings(value);refreshPreviews();},setColoredStars:stars.configure,setThreadExpandArrows:threadToggles.setEnabled};
+  return {close,setPersonalIndicators,setNameOnlySender,setThreadGuides,setPreviewTrimming(value){previewSettings=previewTextSettings(value);refreshPreviews();},setColoredStars:stars.configure,setThreadExpandArrows:threadToggles.setEnabled};
 }

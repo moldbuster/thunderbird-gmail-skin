@@ -179,6 +179,27 @@ if (gmailLabelIcons) {
   });
 }
 
+const nameOnlySender = document.getElementById('name-only-sender');
+if (nameOnlySender) {
+  nameOnlySender.disabled = true;
+  browser.storage.local.get({nameOnlySender:true}).then(settings => {
+    nameOnlySender.checked = settings.nameOnlySender !== false;
+    nameOnlySender.disabled = false;
+  }).catch(() => reportStatus(gmText("Unable to load settings.")));
+  nameOnlySender.addEventListener('change', async () => {
+    nameOnlySender.disabled = true;
+    try {
+      await browser.storage.local.set({nameOnlySender:nameOnlySender.checked});
+      reportStatus(gmText("Saved."));
+    } catch (_) {
+      nameOnlySender.checked = !nameOnlySender.checked;
+      reportStatus(gmText("Unable to save. Please try again."));
+    } finally {
+      nameOnlySender.disabled = false;
+    }
+  });
+}
+
 const personalIndicators = document.getElementById('personal-indicators');
 if (personalIndicators) {
   personalIndicators.disabled = true;

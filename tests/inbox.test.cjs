@@ -1350,3 +1350,18 @@ test('three consecutive HotCRP notifications paint one sender and a count of thr
     assert.deepEqual(rows.map(r=>r.folded),[false,false,false,false,false]);
   }finally{scope.MailServices=saved;}
 });
+test('singleSenderDisplayName extracts display names, strips quotes, falls back to local part, and uses me for self',()=>{
+  const parser={parseDecodedHeader(raw){
+    if(raw==='Amazon <account-update@amazon.com>')return [{name:'Amazon',email:'account-update@amazon.com'}];
+    if(raw==='"Rene Chee" <rene@example.com>')return [{name:'"Rene Chee"',email:'rene@example.com'}];
+    if(raw==='Ethan Chan <ethan@hungrycactus.com>')return [{name:'Ethan Chan',email:'ethan@hungrycactus.com'}];
+    if(raw==='noreply@discord.com')return [{name:'',email:'noreply@discord.com'}];
+    return [];
+  }};
+  const opts={parser,isMe:email=>email==='ethan@hungrycactus.com',meLabel:'me'};
+  const check=(input,expected)=>{const got=scope.singleSenderDisplayName(input,opts);assert.equal(got.label,expected.label);assert.equal(got.title,expected.title);};
+  check('Amazon <account-update@amazon.com>',{label:'Amazon',title:'Amazon <account-update@amazon.com>'});
+  check('"Rene Chee" <rene@example.com>',{label:'Rene Chee',title:'Rene Chee <rene@example.com>'});
+  check('Ethan Chan <ethan@hungrycactus.com>',{label:'me',title:'Ethan Chan <ethan@hungrycactus.com>'});
+  check('noreply@discord.com',{label:'noreply',title:'noreply@discord.com'});
+});
