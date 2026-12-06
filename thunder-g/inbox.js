@@ -1876,8 +1876,12 @@ function installInboxControls(win,{threadGuides=true,threadExpandArrows=false,pe
       color:light-dark(#5f6368, #9aa0a6) !important;
       font-weight:400 !important;
     }
-    #threadTree tbody > tr.table-layout:is([data-properties~="unread"], :where(.children.collapsed)[data-properties~="hasUnread"], :has(.gm-participant[data-gm-unread="true"])) :is(.sendercol-column, .correspondentcol-column, .subject-line > span:not(.gm-message-snippet, .gm-inline-labels), .datecol-column) {
-      font-weight:700 !important;
+    #threadTree tbody > tr.table-layout :is(.sendercol-column, .correspondentcol-column, .subject-line > :not(.gm-message-snippet, .gm-inline-labels)) {
+      font-weight:500 !important;
+      color:light-dark(#202124, #e8eaed) !important;
+    }
+    #threadTree tbody > tr.table-layout:is([data-properties~="unread"], :where(.children.collapsed)[data-properties~="hasUnread"], :has(.gm-participant[data-gm-unread="true"])) :is(.sendercol-column, .correspondentcol-column, .subject-line > :not(.gm-message-snippet, .gm-inline-labels), .datecol-column) {
+      font-weight:800 !important;
       color:light-dark(#202124, #ffffff) !important;
     }
     /* Keep centering on the same height when 28px hover actions appear.
