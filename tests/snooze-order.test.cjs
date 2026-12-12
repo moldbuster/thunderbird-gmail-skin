@@ -76,3 +76,39 @@ test('an Inbox without returned reminders is scanned once until its view or retu
  events.get('folderURIChanged')();assert.equal(threads,503);
  pane.close();order.close();
 });
+
+test('switching back to Unified Inbox reuses negative scan cache across new gDBView instances',()=>{
+ const columns=new Map(),events=new Map();let unifiedScans=0,accountScans=0,notify;
+ const header={getStringProperty:()=>''};
+ const thread={numChildren:1,getChildHdrAt:()=>header};
+ const makeView=(onScan)=>({sortType:18,sortOrder:2,viewFlags:1,rowCount:50,getMsgHdrAt:()=>{onScan();return header;},getThreadContainingMsgHdr:()=>thread});
+ const unifiedFolder={URI:'mailbox://smart/Inbox',flags:1};
+ const accountFolder={URI:'imap://user@example.com/INBOX',flags:1};
+ const service={orderRevision:0,subscribe(fn){notify=fn;return ()=>{}}};
+ const win={gFolder:unifiedFolder,gDBView:makeView(()=>unifiedScans++),gViewWrapper:{sort(){assert.fail('no snooze return means native sorting stays intact')}},addEventListener:(name,fn)=>events.set(name,fn),removeEventListener(){},setInterval:()=>1,clearInterval(){}};
+ const scope=vm.createContext({ChromeUtils:{importESModule:()=>({ThreadPaneColumns:{getCustomColumns:()=>[],addCustomColumn:(id,column)=>columns.set(id,column),removeCustomColumn(){}}})},gmText:s=>s,Ci:{nsMsgFolderFlags:{Inbox:1},nsMsgViewSortType:{byDate:18},nsMsgViewFlagsType:{kThreadedDisplay:1}},thunderGSnooze:service});
+ vm.runInContext(fs.readFileSync('thunder-g/snooze-order.js','utf8'),scope);
+ const order=scope.createSnoozeOrder(),pane=order.attach(win);
+ assert.equal(unifiedScans,50);
+
+ // Switch to account Inbox, then back to a fresh Unified Inbox gDBView.
+ win.gFolder=accountFolder;win.gDBView=makeView(()=>accountScans++);
+ events.get('folderURIChanged')();
+ assert.equal(accountScans,50);
+
+ win.gFolder=unifiedFolder;win.gDBView=makeView(()=>unifiedScans++);
+ events.get('folderURIChanged')();
+ assert.equal(unifiedScans,50,'switching back to Unified Inbox with unchanged counts must not re-scan rows');
+
+ // Service notification clears the folder cache and triggers a fresh scan.
+ notify();
+ assert.equal(unifiedScans,100);
+
+ // Non-container single-message rows skip thread lookups during initial scan.
+ let threadLookups=0;
+ const mixedView={sortType:18,sortOrder:2,viewFlags:1,rowCount:4,isContainer:i=>i===0,getLevel:()=>0,getMsgHdrAt:()=>header,getThreadContainingMsgHdr:()=>{threadLookups++;return thread;}};
+ win.gFolder={URI:'imap://user@example.com/OtherInbox',flags:1};win.gDBView=mixedView;
+ events.get('folderURIChanged')();
+ assert.equal(threadLookups,1);
+ pane.close();order.close();
+});
