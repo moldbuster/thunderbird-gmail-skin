@@ -68,6 +68,7 @@ function nativeFolderSettings(doc, action = "", enabled = false) {
   const ids = ["folderPaneMoreContextAllFolders", "folderPaneMoreContextUnifiedFolders",
     "folderPaneMoreContextUnreadFolders", "folderPaneMoreContextFavoriteFolders",
     "folderPaneMoreContextRecentFolders", "folderPaneMoreContextTags", "gm-snoozed-folder-mode",
+    "gm-all-mail-folder-mode",
     "folderPaneMoreContextCompactToggle", "folderPaneHeaderToggleGetMessages",
     "folderPaneHeaderToggleNewMessage", "folderPaneHeaderToggleTotalCount",
     "folderPaneHeaderToggleFolderSize", "folderPaneHeaderToggleFullPath",
@@ -99,6 +100,7 @@ function nativeFolderSettings(doc, action = "", enabled = false) {
 
 var thunderGSnooze=null;
 var thunderGSnoozeOrder=null;
+var thunderGAllMail=null;
 var { setTimeout, clearTimeout } = ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs");
 var verifyIndependentDkim = null,openIndependentDkimPopup=null;
 // Retain the composer snapshot as the visible sent body.
@@ -271,7 +273,7 @@ var inlineLabels = class extends ExtensionCommon.ExtensionAPI {
     };
     let gmailImporter = null,labelBackupController=null,conversationLabelInheritance=null;
     const labelCommandDocuments=new Map();
-    let snoozeRuntime=null,snoozeOrdering=null;
+    let snoozeRuntime=null,snoozeOrdering=null,allMailRuntime=null;
     const folderSizes=createFolderSizeDefault(typeof Services==='undefined'?null:Services.xulStore);
     const documents = new Map();
     const pendingDocuments = new Map();
@@ -427,7 +429,10 @@ var inlineLabels = class extends ExtensionCommon.ExtensionAPI {
       const folderSize=folderSizes.attach(doc.defaultView);
       loadSkin(doc.defaultView);
       doc.documentElement.toggleAttribute("data-gm-hide-column-headers", !showColumnHeaders);
-      const labels = installInlineLabels(doc.defaultView, MailServices, Services.prefs);
+      const labels = installInlineLabels(doc.defaultView, MailServices, Services.prefs, {
+        isAllMailFolder: folder => Boolean(thunderGAllMail?.isAllMailFolder?.(folder)),
+      });
+      const allMailMode = thunderGAllMail ? installAllMailFolderMode(doc.defaultView, thunderGAllMail) : null;
       const nestedLabels = installNestedLabelSidebar(doc.defaultView);
       doc.documentElement.toggleAttribute("data-gm-label-icons",gmailLabelIcons);
       doc.documentElement.toggleAttribute("data-gm-new-message-symbol",showNewMessageSymbol);
@@ -453,7 +458,7 @@ var inlineLabels = class extends ExtensionCommon.ExtensionAPI {
         pages.close(); pagedDocuments.delete(doc); history.close(); zoom.close();
         doc.documentElement.removeAttribute("data-gm-label-icons");
         doc.documentElement.removeAttribute("data-gm-new-message-symbol");
-        nestedLabels.close(); conversationBrowser.close(); inbox.close(); dates.close(); reader.close(); composeMenu.close(); labels.close();
+        nestedLabels.close(); allMailMode?.close(); conversationBrowser.close(); inbox.close(); dates.close(); reader.close(); composeMenu.close(); labels.close();
       }});
     };
     const scan = doc => {
@@ -538,6 +543,8 @@ var inlineLabels = class extends ExtensionCommon.ExtensionAPI {
       // old background may shut down after its replacement has already started.
       snoozeRuntime?.close();
       if (thunderGSnooze === snoozeRuntime) thunderGSnooze=null;
+      allMailRuntime?.close();
+      if (thunderGAllMail === allMailRuntime) thunderGAllMail=null;
       gmailImporter?.close(); gmailImporter=null;
       labelBackupController?.close();labelBackupController=null;
       conversationLabelInheritance?.close();conversationLabelInheritance=null;
@@ -710,6 +717,8 @@ var inlineLabels = class extends ExtensionCommon.ExtensionAPI {
       } catch (_) { console.warn('Thunder-G: could not configure draft autosave settings.'); }
       try{snoozeRuntime=createNativeSnooze();thunderGSnooze=snoozeRuntime;snoozeOrdering=createSnoozeOrder();thunderGSnoozeOrder=snoozeOrdering;}
       catch(error){console.error('Thunder-G snooze initialization:',error);}
+      try{if(typeof createAllMailService==='function'){allMailRuntime=createAllMailService(MailServices);thunderGAllMail=allMailRuntime;}}
+      catch(error){console.error('Thunder-G All Mail initialization:',error);}
       conversationLabelInheritance=installConversationLabelInheritance();
       started = true;
       Services.prefs.addObserver("mailnews.tags.", observer);

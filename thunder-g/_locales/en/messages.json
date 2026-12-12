@@ -2431,5 +2431,17 @@
   },
   "mouse_navigation_history_help": {
     "message": "Use your mouse Back and Forward buttons to step through open messages, inbox pages, label views, and folders (up to 50 steps per tab)."
+  },
+  "all_mail": {
+    "message": "All Mail"
+  },
+  "open_inbox": {
+    "message": "Open Inbox"
+  },
+  "open_folder": {
+    "message": "Open $1"
+  },
+  "shortcut_folders_all_mail": {
+    "message": "Inbox / Sent / Drafts / All Mail"
   }
 }

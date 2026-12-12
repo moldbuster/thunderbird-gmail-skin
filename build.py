@@ -38,6 +38,7 @@ with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
             data += b'\n' + (source / 'snooze-native.js').read_bytes()
             data += b'\n' + (source / 'snooze-ui.js').read_bytes()
             data += b'\n' + (source / 'snooze-order.js').read_bytes()
+            data += b'\n' + (source / 'all-mail.js').read_bytes()
             data += b'\n' + (source / 'reading.js').read_bytes()
             data += b'\n' + (source / 'navigation-history.js').read_bytes()
             data += b'\n' + (source / 'dates.js').read_bytes()
